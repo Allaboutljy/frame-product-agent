@@ -1,64 +1,102 @@
 # Frame · 商品图 Agent
 
-上传一张商品照，选择比例、场景与数量，生成场景图并下载原图。Next.js 16 + React 19 + Node.js API；直接对接 Dify Chatflow，无嵌入窗口。
+一个开源的商品图生成工作台：上传一张商品照，用聊天式界面生成商品展示图和人物互动场景。
 
-## 本地启动
+**每位使用者都需要自己的 Dify Chatflow 和 API Key。仓库不提供作者的密钥、Dify 额度或工作流账号。**
 
-需要 Node.js 22。当前工程已配置密钥并完成构建：
+## 可以做什么
+
+- 上传或拖入一张商品图，支持 JPG、PNG、WebP、HEIC / HEIF。
+- 图片在浏览器中自动压缩至 3 MB 以内，原始照片最大 60 MB。
+- 选择 7 种比例：1:1、3:4、4:3、2:3、3:2、16:9、9:16。
+- 选择两种场景都要、纯商品展示、人物与商品互动。
+- 每次生成 1–4 张，默认 2 张，可补充画面描述。
+- 查看实际 Dify 执行阶段和耗时，完成后展示图片墙，支持逐张下载。
+- 刷新后恢复当前浏览器的创作记录；生成中刷新不会重复提交。
+
+技术栈：Next.js 16、React 19、TypeScript、Node.js 22、Dify Chatflow API。部署到 Vercel 时使用私有 Blob 存储。
+
+## 先准备自己的 Dify Chatflow
+
+本仓库包含网页、后端代理和存储逻辑，**不包含原作者的 Dify 工作流 DSL**。仅替换成任意聊天应用的 Key，不能保证生成图片；请先搭建并发布一个具备图片生成能力的 Chatflow。
+
+应用应为 `advanced-chat`，开始节点需要以下输入字段，变量名必须一致：
+
+| 变量名 | 类型 | 设置 |
+| --- | --- | --- |
+| `product_image` | 单文件 File | 必填，允许图片和本地上传 |
+| `ratio` | Select | `1:1`、`3:4`、`4:3`、`2:3`、`3:2`、`16:9`、`9:16` |
+| `scene` | Select | `两种都要`、`纯商品展示场景`、`人机交互场景` |
+| `count` | Number | 1–4，建议默认 2 |
+
+工作流需读取商品参考图、调用你配置的生图模型，并返回真实图片文件或包含可下载图片链接的 Markdown。只有文字方案的 Chatflow 无法产生图片墙。Dify 内的模型供应商和额度也需要自行配置。
+
+当前 API 地址固定为 Dify Cloud：`https://api.dify.ai/v1`。自托管 Dify 用户可修改 `server/secrets.mjs` 中的 `DIFY_BASE`。
+
+## 本地运行
+
+准备 Node.js 22，然后运行：
 
 ```sh
-npm start
-```
-
-打开 http://127.0.0.1:5173 。开发使用 `npm run dev`。修改后运行 `npm run build` 再重启。
-
-新电脑首次设置：
-
-```sh
-npm install --ignore-scripts
+git clone https://github.com/Allaboutljy/frame-product-agent.git
+cd frame-product-agent
+npm ci --ignore-scripts
 npm run configure-key
-npm run build
-npm start
+npm run dev
 ```
 
-`configure-key` 通过隐藏的终端输入保存 AES-256-GCM 密文。不要把 API Key 放进命令参数或代码。当前目录名含冒号，安装时使用 `--ignore-scripts`，运行命令直接调用 Node 避免 PATH 分隔问题。
+执行 `configure-key` 时，在终端提示后粘贴你自己的 Dify 应用 Key 并回车。输入不会回显，密钥以 AES-256-GCM 加密保存到被 Git 忽略的 `.local/` 目录。
 
-## 功能与验收
+打开 [本地工作台](http://127.0.0.1:5173)。上传商品图，选择参数，点击「生成」。不同工作流的耗时不同，实际验收约 2–3 分钟。
 
-- 单图上传、拖放；JPG / PNG / WebP / HEIC / HEIF。
-- 原图最大 60 MB，浏览器自动缩放和压缩到 3,000,000 字节以内。HEIC 解码按需加载。
-- 比例：1:1、3:4、4:3、2:3、3:2、16:9、9:16。
-- 场景：两种都要 / 纯商品展示场景 / 人机交互场景。
-- 数量 1–4，默认 2；描述可选。
-- 显示真实 Dify 节点、阶段和耗时；完成后图片墙支持单图下载。
-- 同一浏览器刷新可恢复历史记录，生成中刷新不重复发起生成。
-- 没有图片、下载失败或实际数量不足时明确提示，不用占位图冒充结果。
+也可以将 `.env.example` 复制为 `.env.local`，在其中填写你自己的 `DIFY_API_KEY`；它仅供服务端读取，不要提交该文件。
 
-验收：上传文件夹内耳机图（或点击示例按钮），选择参数后生成，观察阶段，下载图片，刷新确认记录保留，再用大于 3 MB 的照片查看压缩提示。手动验收记录见 `ACCEPTANCE.md`。按要求没有编写自动化测试。
-
-## Dify API
-
-固定服务地址 `https://api.dify.ai/v1`。已验证应用为 `advanced-chat`，实际输入字段为 `product_image`、`ratio`、`scene`、`count`。
-
-先调用 `POST /files/upload`，再调用 `POST /chat-messages`，使用同一个 `user`。`inputs.product_image` 为单文件对象，包含 `type: image`、`transfer_method: local_file` 和上传返回的 `upload_file_id`。数量明确传入，覆盖应用默认值。
-
-后端消费 SSE 节点和工作流事件，处理流内错误；前端每 3 秒读取持久化进度，不依赖某个函数实例的内存。每次创作使用独立 Dify 会话，避免更换商品/参数被旧输入覆盖。Vercel 函数时限 300 秒，生成操作 260 秒后主动报超时，不自动重试付费请求。
-
-参考官方文档：[Chatflow](https://docs.dify.ai/en/api-reference/guides/chatflow)、[参数](https://docs.dify.ai/en/api-reference/applications/get-app-parameters)、[上传](https://docs.dify.ai/en/api-reference/files/upload-file)、[消息](https://docs.dify.ai/en/api-reference/chat-messages/send-chat-message)。
-
-## 部署与密钥
-
-Vercel 使用 Next.js 原生部署，`DIFY_API_KEY` 配置为服务端 Sensitive 环境变量，不能使用 `NEXT_PUBLIC_` 前缀。项目保留 Vercel 登录保护；生成接口同样受保护，不对匿名访客开放。
-
-云端参考图、任务记录、生成原图存入私有 Vercel Blob。存储连接环境变量由 Vercel 注入。文件通过鉴权 API 返回，不泄漏 Blob 凭据；浏览器 session cookie 使用 HMAC 签名、HttpOnly、SameSite 与线上 Secure。
-
-本地 `.local/` 保存加密密钥、主密钥和生成结果，已被 Git 和部署忽略；Next.js 文件追踪也明确排除。主密钥与密文同处本机，落盘加密不抵御完全控制本机的攻击者。防止网页泄露的核心是服务端保存，浏览器从不持有密钥。
-
-GitHub 仓库默认私有。不要上传 `.local/`、`.env*`、`.vercel/`、构建缓存或任何凭据。连接自定义域名或修改部署保护时，应同时保留生成接口访问控制。
-
-## 检查命令
+生产构建与检查：
 
 ```sh
 npm run check
 npm run build
+npm start
 ```
+
+不要同时运行开发服务和生产预览。工作目录建议使用普通名称，不包含冒号；安装脚本使用 `--ignore-scripts` 以避免特殊路径下的 npm PATH 问题。
+
+## 部署到自己的 Vercel
+
+1. Fork 本仓库，在你自己的 Vercel 账号中导入该仓库，框架选择 Next.js、Node.js 22。
+2. 添加服务端环境变量 `DIFY_API_KEY`，值为你自己的 Dify 应用 Key，类型选择 Sensitive，应用到 Production / Preview。
+3. 创建并连接 **Private** Vercel Blob 存储；连接时让 Vercel 注入存储凭据（`BLOB_READ_WRITE_TOKEN` 或对应的 OIDC 配置）。
+4. 保留 Vercel 登录保护后部署。项目依赖平台的访问保护；公开生图站点需要另外实现用户登录和额度控制。
+
+生成函数最长运行 300 秒，应用在 260 秒后主动结束超时任务。失败不会自动重试付费生成请求。
+
+Fork 和部署会使用你自己的 Dify 与 Vercel 资源，不会使用原作者的账号或额度。原作者线上工作台仍保留登录保护，不属于公开试用服务。
+
+## 数据与密钥
+
+- 浏览器只请求同源 `/api/` 接口，不持有 Dify Key。
+- 本地参考图、任务记录和生成图保存在 `.local/results/`。
+- 云端数据保存在私有 Blob，经应用 API 校验当前浏览器会话后返回。
+- `.local/`、`.env*`（除空白模板）、`.vercel/` 和构建产物均被 Git 忽略。
+- 不要给密钥添加 `NEXT_PUBLIC_` 前缀，也不要把它写进网页、README、Issue 或 Git 提交。
+- 本地落盘加密的主密钥和密文同处本机；它不能抵御已经控制本机的攻击者。
+
+## 实现与已知限制
+
+后端先调用 `POST /files/upload`，再调用 `POST /chat-messages`，上传和聊天使用同一个 `user`。单文件对象放在 `inputs.product_image` 中，数量明确传入，覆盖 Dify 应用默认值。
+
+后端解析 Dify SSE 的节点和工作流事件；前端每 3 秒读取持久化进度。每次创作使用独立 Dify 会话，避免新商品或参数受到旧会话输入影响。结果会保存到本地或私有 Blob，减少临时图片链接过期的影响。
+
+- 生成质量、品牌细节和实际像素比例取决于所用模型；下载保留模型原图。
+- HEIC 转换按需加载；不兼容的设备格式可先导出为 JPG。
+- 本地生成、线上生成、压缩、刷新恢复、下载与手机布局做过手动验收，详见 [验收记录](ACCEPTANCE.md)。没有编写自动化测试。
+
+官方文档：[Dify Chatflow](https://docs.dify.ai/en/api-reference/guides/chatflow)、[应用参数](https://docs.dify.ai/en/api-reference/applications/get-app-parameters)、[上传文件](https://docs.dify.ai/en/api-reference/files/upload-file)、[发送消息](https://docs.dify.ai/en/api-reference/chat-messages/send-chat-message)。
+
+## 开源许可
+
+项目代码采用 [MIT License](LICENSE)。依赖包保留各自的许可证。示例商品照片及第三方品牌、商标不属于本项目可授予的 MIT 权利范围；正式使用时请上传你有权使用的图片。
+
+欢迎 Fork、提交 Issue 或 Pull Request。分享项目时直接发送：
+
+https://github.com/Allaboutljy/frame-product-agent
