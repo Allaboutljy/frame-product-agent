@@ -1,0 +1,10 @@
+.local
+.git
+.next
+node_modules
+dist
+.openai
+.env*
+*.pem
+scripts
+server/index.mjs
